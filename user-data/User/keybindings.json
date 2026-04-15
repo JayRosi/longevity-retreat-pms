@@ -1,0 +1,8 @@
+[
+  { "key": "ctrl+p", "command": "-workbench.action.quickOpen" },
+  { "key": "ctrl+shift+p", "command": "-workbench.action.showCommands" },
+  { "key": "f1", "command": "-workbench.action.showCommands" },
+  { "key": "ctrl+shift+f", "command": "-workbench.view.search" },
+  { "key": "ctrl+`", "command": "-workbench.action.terminal.toggleTerminal" },
+  { "key": "ctrl+k z", "command": "-workbench.action.toggleZenMode" }
+]

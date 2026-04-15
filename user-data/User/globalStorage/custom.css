@@ -1,0 +1,19 @@
+/* Hide title bar */
+.monaco-workbench .part.titlebar {
+    display: none !important;
+}
+
+/* Hide panel (bottom terminal/debug/output) */
+.monaco-workbench .part.panel {
+    display: none !important;
+}
+
+/* Hide search sidebar entirely */
+.monaco-workbench .part.sidebar .composite.title[data-key="workbench.view.search"] {
+    display: none !important;
+}
+
+/* Hide open editors section */
+.monaco-workbench .explorer-folders-view .title[aria-label="Open Editors"] {
+    display: none !important;
+}

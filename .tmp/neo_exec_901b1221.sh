@@ -1,0 +1,1 @@
+git config user.email "jayrosi@example.com" && git config user.name "JayRosi" && git add . && git commit -m "Initial commit: Longevity Retreat PMS Phase 1 MVP"
