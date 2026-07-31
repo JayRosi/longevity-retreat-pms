@@ -1,0 +1,128 @@
+name: Temporary WeTransfer fetch
+
+on:
+  push:
+    branches:
+      - temp/wetransfer-video-fetch-20260731
+    paths:
+      - .github/workflows/temp-wetransfer-fetch.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install browser automation
+        run: |
+          npm init -y
+          npm install playwright
+          npx playwright install --with-deps chromium
+
+      - name: Download transfer
+        env:
+          TRANSFER_URL: https://we.tl/t-hQAwcYNDR4G7yRci
+        run: |
+          mkdir -p fetched diagnostics
+          cat > /tmp/fetch.js <<'JS'
+          const { chromium } = require('playwright');
+          const fs = require('fs');
+          const path = require('path');
+
+          (async () => {
+            const browser = await chromium.launch({ headless: true });
+            const context = await browser.newContext({ acceptDownloads: true });
+            const page = await context.newPage();
+            page.on('console', msg => console.log('PAGE:', msg.type(), msg.text()));
+            page.on('response', async response => {
+              const u = response.url();
+              if (/download|transfer|api/i.test(u)) console.log('RESPONSE', response.status(), u);
+            });
+
+            await page.goto(process.env.TRANSFER_URL, { waitUntil: 'domcontentloaded', timeout: 120000 });
+            await page.waitForTimeout(6000);
+
+            for (const label of [/accept all/i, /accept/i, /agree/i, /continue/i, /reject all/i]) {
+              const candidate = page.getByRole('button', { name: label }).first();
+              if (await candidate.count()) {
+                try { await candidate.click({ timeout: 2000 }); await page.waitForTimeout(1500); } catch (_) {}
+              }
+            }
+
+            await page.screenshot({ path: 'diagnostics/page.png', fullPage: true });
+            fs.writeFileSync('diagnostics/page.html', await page.content());
+            fs.writeFileSync('diagnostics/url.txt', page.url());
+
+            const buttons = page.getByRole('button');
+            const buttonCount = await buttons.count();
+            console.log('BUTTON COUNT', buttonCount);
+            for (let i = 0; i < buttonCount; i++) {
+              try { console.log('BUTTON', i, JSON.stringify(await buttons.nth(i).innerText())); } catch (_) {}
+            }
+
+            const links = page.getByRole('link');
+            const linkCount = await links.count();
+            console.log('LINK COUNT', linkCount);
+            for (let i = 0; i < Math.min(linkCount, 100); i++) {
+              try { console.log('LINK', i, JSON.stringify(await links.nth(i).innerText()), await links.nth(i).getAttribute('href')); } catch (_) {}
+            }
+
+            const candidates = [
+              page.getByRole('button', { name: /download all/i }).first(),
+              page.getByRole('button', { name: /^download$/i }).first(),
+              page.getByRole('link', { name: /download all/i }).first(),
+              page.getByRole('link', { name: /^download$/i }).first(),
+              page.locator('[data-testid*="download" i]').first(),
+              page.locator('button:has-text("Download")').first(),
+              page.locator('a:has-text("Download")').first()
+            ];
+
+            let succeeded = false;
+            for (const candidate of candidates) {
+              if (!(await candidate.count())) continue;
+              try {
+                console.log('TRYING', await candidate.evaluate(el => el.outerHTML));
+                const downloadPromise = page.waitForEvent('download', { timeout: 60000 });
+                await candidate.click({ timeout: 10000 });
+                const download = await downloadPromise;
+                const suggested = download.suggestedFilename() || 'transfer.bin';
+                const target = path.join('fetched', suggested);
+                await download.saveAs(target);
+                console.log('SAVED', target, fs.statSync(target).size);
+                succeeded = true;
+                break;
+              } catch (e) {
+                console.log('CANDIDATE FAILED', String(e));
+              }
+            }
+
+            if (!succeeded) {
+              const bodyText = await page.locator('body').innerText().catch(() => '');
+              fs.writeFileSync('diagnostics/body.txt', bodyText);
+              throw new Error('Could not trigger a browser download');
+            }
+
+            await browser.close();
+          })().catch(err => { console.error(err); process.exit(1); });
+          JS
+          node /tmp/fetch.js
+
+      - name: Upload downloaded video
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wetransfer-video-and-diagnostics
+          path: |
+            fetched/**
+            diagnostics/**
+          if-no-files-found: warn
+          retention-days: 1
